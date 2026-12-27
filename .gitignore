@@ -1,0 +1,19 @@
+# Virtual environments
+.venv/
+venv/
+
+# Local whisper.cpp binaries and GGML models
+bin/whisper/
+models/
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Local environment & temporary audio
+.env
+*.tmp
