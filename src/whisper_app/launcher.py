@@ -84,8 +84,6 @@ def is_server_ready(
     try:
         response = get_fn(health_url, timeout=timeout)
         return int(getattr(response, "status_code", 500)) < 500
-    except requests.RequestException:
-        return False
     except Exception:
         return False
 

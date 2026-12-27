@@ -2,105 +2,21 @@
 
 from __future__ import annotations
 
-import io
-from dataclasses import dataclass
 from typing import Any, Callable
 
-import numpy as np
 import pytest
 
+from tests.fakes import (
+    CTRL_L,
+    CTRL_R,
+    KEY_A,
+    FakeKeyboardListener,
+    FakeRecorder,
+    FakeTimer,
+)
 from whisper_app import ptt
-from whisper_app.audio import AudioCaptureError, encode_pcm_to_wav_bytes
+from whisper_app.audio import AudioCaptureError
 from whisper_app.ptt import PushToTalkListener
-
-
-@dataclass(frozen=True)
-class FakeKey:
-    name: str
-
-
-CTRL_R = FakeKey("ctrl_r")
-CTRL_L = FakeKey("ctrl_l")
-KEY_A = FakeKey("a")
-
-
-class FakeKeyboardListener:
-    def __init__(
-        self,
-        *,
-        on_press: Callable[[Any], None],
-        on_release: Callable[[Any], None],
-    ) -> None:
-        self.on_press = on_press
-        self.on_release = on_release
-        self.started = False
-        self.stopped = False
-
-    def start(self) -> None:
-        self.started = True
-
-    def stop(self) -> None:
-        self.stopped = True
-
-    def join(self) -> None:
-        pass
-
-
-class FakeTimer:
-    def __init__(
-        self,
-        interval: float,
-        callback: Callable[..., None],
-        *,
-        args: tuple[Any, ...] = (),
-    ) -> None:
-        self.interval = interval
-        self.callback = callback
-        self.args = args
-        self.started = False
-        self.cancelled = False
-
-    def start(self) -> None:
-        self.started = True
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-    def fire(self) -> None:
-        if not self.cancelled:
-            self.callback(*self.args)
-
-    def fire_even_if_cancelled(self) -> None:
-        """Simulates a thread race where the callback runs right as cancel() is called."""
-        self.callback(*self.args)
-
-
-class FakeRecorder:
-    def __init__(
-        self,
-        *,
-        fail_on_start: Exception | None = None,
-        fail_on_stop: Exception | None = None,
-    ) -> None:
-        self.start_calls = 0
-        self.stop_calls = 0
-        self.close_calls = 0
-        self.fail_on_start = fail_on_start
-        self.fail_on_stop = fail_on_stop
-
-    def start(self) -> None:
-        self.start_calls += 1
-        if self.fail_on_start is not None:
-            raise self.fail_on_start
-
-    def stop(self) -> io.BytesIO:
-        self.stop_calls += 1
-        if self.fail_on_stop is not None:
-            raise self.fail_on_stop
-        return encode_pcm_to_wav_bytes(np.zeros((1600, 1), dtype=np.int16))
-
-    def close(self) -> None:
-        self.close_calls += 1
 
 
 def _build_harness(

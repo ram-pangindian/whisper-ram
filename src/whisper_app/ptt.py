@@ -16,7 +16,6 @@ if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
 from whisper_app.audio import (  # noqa: E402
-    AudioCaptureError,
     AudioRecorder,
     inspect_wav_bytes,
     is_silent_wav_bytes,
@@ -28,6 +27,9 @@ from whisper_app.client import (  # noqa: E402
 )
 from whisper_app.config import (  # noqa: E402
     DEFAULT_CONFIG_PATH,
+    DEFAULT_HOLD_SECONDS,
+    DEFAULT_HOTKEY,
+    DEFAULT_REQUEST_TIMEOUT,
     load_config,
 )
 from whisper_app.feedback import AudioFeedback  # noqa: E402
@@ -41,9 +43,9 @@ from whisper_app.output import (  # noqa: E402
     create_dual_output_handler,
 )
 
-DEFAULT_HOTKEY_NAME = "ctrl_r"
-DEFAULT_HOLD_TO_START_SECONDS = 1.5
-DEFAULT_TRANSCRIBE_TIMEOUT = 30.0
+DEFAULT_HOTKEY_NAME = DEFAULT_HOTKEY
+DEFAULT_HOLD_TO_START_SECONDS = DEFAULT_HOLD_SECONDS
+DEFAULT_TRANSCRIBE_TIMEOUT = DEFAULT_REQUEST_TIMEOUT
 
 SILENCE_MARKERS = frozenset(
     {
@@ -408,16 +410,6 @@ class PushToTalkListener:
             self._recorder.close()
         except Exception:
             pass
-
-    def close(self) -> None:
-        """Alias for stop() for graceful shutdown symmetry."""
-        self.stop()
-
-    def join(self) -> None:
-        with self._lock:
-            listener = self._listener
-        if listener is not None:
-            listener.join()
 
 
 def _build_parser() -> argparse.ArgumentParser:

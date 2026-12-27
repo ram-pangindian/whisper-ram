@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import io
-import wave
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
 import numpy as np
 import requests
+
+from .audio import encode_pcm_to_wav_bytes
 
 DEFAULT_SERVER_HOST = "127.0.0.1"
 DEFAULT_SERVER_PORT = 8765
@@ -51,18 +52,8 @@ def generate_sample_wav_bytes(
         raise ValueError("sample_rate must be positive.")
 
     num_samples = int(round(duration_seconds * sample_rate))
-    # Generate silent 16-bit PCM mono audio in memory
     pcm_samples = np.zeros(num_samples, dtype=np.int16)
-
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as wav_file:
-        wav_file.setnchannels(1)
-        wav_file.setsampwidth(2)  # 16-bit PCM
-        wav_file.setframerate(sample_rate)
-        wav_file.writeframes(pcm_samples.tobytes())
-
-    buffer.seek(0)
-    return buffer
+    return encode_pcm_to_wav_bytes(pcm_samples, sample_rate=sample_rate, channels=1)
 
 
 def load_wav_bytes(wav_path: Path | str) -> io.BytesIO:

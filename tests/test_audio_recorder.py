@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from tests.fakes import DummyResponse
 from whisper_app import audio
 from whisper_app.audio import (
     AudioCaptureError,
@@ -241,19 +242,16 @@ def test_cli_main_with_transcribe_flag_posts_ram_buffer(
     chunk = np.full((800, 1), 500, dtype=np.int16)
     factory, _ = _make_factory(chunks=[chunk])
 
-    class DummyResponse:
-        status_code = 200
-        text = '{"text": "mic check one two"}'
-
-        def json(self) -> dict[str, str]:
-            return {"text": "mic check one two"}
-
     posted: dict[str, Any] = {}
 
     def fake_post(url: str, *, files: Any, data: Any, timeout: float) -> DummyResponse:
         posted["url"] = url
         posted["wav_len"] = len(files["file"][1])
-        return DummyResponse()
+        return DummyResponse(
+            status_code=200,
+            json_data={"text": "mic check one two"},
+            text='{"text": "mic check one two"}',
+        )
 
     exit_code = audio.main(
         ["--seconds", "1.5", "--transcribe"],

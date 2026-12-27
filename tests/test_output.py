@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import io
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-import numpy as np
-import pytest
-
+from tests.fakes import (
+    CTRL_R,
+    DummyResponse,
+    FakeKeyboardListener,
+    FakeRecorder,
+    FakeTimer,
+)
 from whisper_app import ptt
-from whisper_app.audio import encode_pcm_to_wav_bytes
 from whisper_app.output import (
     append_daily_note,
     deliver_transcript,
@@ -20,75 +21,6 @@ from whisper_app.output import (
 from whisper_app.ptt import PushToTalkListener
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-@dataclass(frozen=True)
-class FakeKey:
-    name: str
-
-
-CTRL_R = FakeKey("ctrl_r")
-
-
-class DummyResponse:
-    def __init__(self, status_code: int = 200, json_data: Any = None) -> None:
-        self.status_code = status_code
-        self._json_data = json_data
-        self.text = ""
-
-    def json(self) -> Any:
-        return self._json_data
-
-
-class FakeKeyboardListener:
-    def __init__(
-        self,
-        *,
-        on_press: Callable[[Any], None],
-        on_release: Callable[[Any], None],
-    ) -> None:
-        self.on_press = on_press
-        self.on_release = on_release
-
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> None:
-        pass
-
-
-class FakeTimer:
-    def __init__(
-        self,
-        interval: float,
-        callback: Callable[..., None],
-        *,
-        args: tuple[Any, ...] = (),
-    ) -> None:
-        self.callback = callback
-        self.args = args
-        self.cancelled = False
-
-    def start(self) -> None:
-        pass
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-    def fire(self) -> None:
-        if not self.cancelled:
-            self.callback(*self.args)
-
-
-class FakeRecorder:
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> io.BytesIO:
-        return encode_pcm_to_wav_bytes(np.full((400, 1), 100, dtype=np.int16))
-
-    def close(self) -> None:
-        pass
 
 
 def test_deliver_transcript_copies_to_clipboard_and_creates_daily_note(tmp_path: Path) -> None:

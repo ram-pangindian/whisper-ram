@@ -3,17 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import sys
 import time
-from pathlib import Path
 from typing import Callable
 
 import numpy as np
-
-# Allow running directly as: .\.venv\Scripts\python.exe .\src\whisper_app\feedback.py
-_SRC_DIR = str(Path(__file__).resolve().parent.parent)
-if _SRC_DIR not in sys.path:
-    sys.path.insert(0, _SRC_DIR)
 
 DEFAULT_SAMPLE_RATE = 44100
 DEFAULT_VOLUME = 0.30

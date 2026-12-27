@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import io
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pytest
 import requests
 
+from tests.fakes import CTRL_R, DummyResponse, FakeKeyboardListener, FakeRecorder
 from whisper_app import feedback, ptt
 from whisper_app.audio import encode_pcm_to_wav_bytes
 from whisper_app.feedback import (
@@ -23,59 +22,6 @@ from whisper_app.feedback import (
 )
 from whisper_app.output import create_dual_output_handler
 from whisper_app.ptt import PushToTalkListener, create_transcription_handler
-
-
-@dataclass(frozen=True)
-class _FakeKey:
-    name: str
-
-
-CTRL_R = _FakeKey("ctrl_r")
-
-
-class _FakeResponse:
-    def __init__(self, text: str) -> None:
-        self.status_code = 200
-        self._text = text
-        self.text = ""
-
-    def json(self) -> dict[str, str]:
-        return {"text": self._text}
-
-
-class _FakeKeyboardListener:
-    def __init__(
-        self,
-        *,
-        on_press: Callable[[Any], None],
-        on_release: Callable[[Any], None],
-    ) -> None:
-        self.on_press = on_press
-        self.on_release = on_release
-
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> None:
-        pass
-
-
-class _FakeRecorder:
-    def __init__(self, *, fail_start: bool = False, fail_stop: bool = False) -> None:
-        self.fail_start = fail_start
-        self.fail_stop = fail_stop
-
-    def start(self) -> None:
-        if self.fail_start:
-            raise RuntimeError("mic unavailable")
-
-    def stop(self) -> io.BytesIO:
-        if self.fail_stop:
-            raise RuntimeError("stream stop failed")
-        return encode_pcm_to_wav_bytes(np.full((400, 1), 150, dtype=np.int16))
-
-    def close(self) -> None:
-        pass
 
 
 def test_synthesize_tone_is_float32_click_free_and_bounded() -> None:
@@ -142,16 +88,16 @@ def test_audio_feedback_enabled_disabled_and_safe_playback_failure() -> None:
 
 def test_ptt_listener_emits_start_and_error_cues() -> None:
     events: list[str] = []
-    listeners: list[_FakeKeyboardListener] = []
+    listeners: list[FakeKeyboardListener] = []
 
     # Mic start failure triggers on_error and NOT on_recording_start
     ptt_fail = PushToTalkListener(
-        recorder=_FakeRecorder(fail_start=True),
+        recorder=FakeRecorder(fail_on_start=RuntimeError("mic unavailable")),
         hold_to_start_seconds=0.0,
         on_recording_start=lambda: events.append("start"),
         on_error=lambda msg: events.append(f"error:{msg}"),
         log_fn=lambda _: None,
-        listener_factory=lambda **kw: listeners.append(_FakeKeyboardListener(**kw)) or listeners[-1],
+        listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
     )
     ptt_fail.start()
     listeners[-1].on_press(CTRL_R)
@@ -160,12 +106,12 @@ def test_ptt_listener_emits_start_and_error_cues() -> None:
     # Mic stop failure triggers on_error after start succeeded
     events.clear()
     ptt_stop_fail = PushToTalkListener(
-        recorder=_FakeRecorder(fail_stop=True),
+        recorder=FakeRecorder(fail_on_stop=RuntimeError("stream stop failed")),
         hold_to_start_seconds=0.0,
         on_recording_start=lambda: events.append("start"),
         on_error=lambda msg: events.append(f"error:{msg}"),
         log_fn=lambda _: None,
-        listener_factory=lambda **kw: listeners.append(_FakeKeyboardListener(**kw)) or listeners[-1],
+        listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
     )
     ptt_stop_fail.start()
     listeners[-1].on_press(CTRL_R)
@@ -200,7 +146,7 @@ def test_transcription_handler_cues_for_success_error_partial_failure_and_silenc
         on_success=lambda _: events.append("success"),
         on_error=lambda _: events.append("error"),
         log_fn=lambda _: None,
-        http_post=lambda *a, **kw: _FakeResponse("[BLANK_AUDIO]"),
+        http_post=lambda *a, **kw: DummyResponse(json_data={"text": "[BLANK_AUDIO]"}),
         task_runner=lambda fn: fn(),
     )
     empty_handler(silent_wav)
@@ -220,7 +166,7 @@ def test_transcription_handler_cues_for_success_error_partial_failure_and_silenc
         on_success=lambda _: events.append("success"),
         on_error=lambda _: events.append("error"),
         log_fn=lambda _: None,
-        http_post=lambda *a, **kw: _FakeResponse("saved to notes"),
+        http_post=lambda *a, **kw: DummyResponse(json_data={"text": "saved to notes"}),
         task_runner=lambda fn: fn(),
     )
     partial_handler(wav)
@@ -241,7 +187,7 @@ def test_transcription_handler_cues_for_success_error_partial_failure_and_silenc
         on_success=lambda _: events.append("success"),
         on_error=lambda _: events.append("error"),
         log_fn=lambda _: None,
-        http_post=lambda *a, **kw: _FakeResponse("lost transcript"),
+        http_post=lambda *a, **kw: DummyResponse(json_data={"text": "lost transcript"}),
         task_runner=lambda fn: fn(),
     )
     broken_handler(wav)
@@ -251,7 +197,7 @@ def test_transcription_handler_cues_for_success_error_partial_failure_and_silenc
 def test_ptt_main_plays_cues_by_default_and_mutes_with_no_sound(tmp_path: Path) -> None:
     def _run(argv: list[str]) -> list[int]:
         played_lengths: list[int] = []
-        listeners: list[_FakeKeyboardListener] = []
+        listeners: list[FakeKeyboardListener] = []
 
         def _wait_fn(_ptt: Any) -> None:
             kb = listeners[-1]
@@ -262,11 +208,11 @@ def test_ptt_main_plays_cues_by_default_and_mutes_with_no_sound(tmp_path: Path) 
 
         code = ptt.main(
             argv,
-            recorder=_FakeRecorder(),
-            listener_factory=lambda **kw: listeners.append(_FakeKeyboardListener(**kw)) or listeners[-1],
+            recorder=FakeRecorder(),
+            listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
             log_fn=lambda _: None,
             wait_fn=_wait_fn,
-            http_post=lambda *a, **kw: _FakeResponse("audio cue works"),
+            http_post=lambda *a, **kw: DummyResponse(json_data={"text": "audio cue works"}),
             task_runner=lambda fn: fn(),
             clipboard_copy=lambda _: None,
             play_fn=lambda wf, sr, *, blocking=False: played_lengths.append(len(wf)),

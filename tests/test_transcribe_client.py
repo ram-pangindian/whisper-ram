@@ -11,6 +11,7 @@ import pytest
 import requests
 
 from scripts import test_transcribe
+from tests.fakes import DummyResponse
 from whisper_app.client import (
     DEFAULT_SERVER_URL,
     SAMPLE_RATE_HZ,
@@ -20,25 +21,6 @@ from whisper_app.client import (
     transcribe_wav_file,
     validate_loopback_url,
 )
-
-
-class DummyResponse:
-    def __init__(
-        self,
-        status_code: int = 200,
-        json_data: Any = None,
-        text: str = "",
-        json_error: Exception | None = None,
-    ) -> None:
-        self.status_code = status_code
-        self._json_data = json_data
-        self.text = text
-        self._json_error = json_error
-
-    def json(self) -> Any:
-        if self._json_error is not None:
-            raise self._json_error
-        return self._json_data
 
 
 def test_generate_sample_wav_bytes_produces_valid_16khz_mono_pcm() -> None:

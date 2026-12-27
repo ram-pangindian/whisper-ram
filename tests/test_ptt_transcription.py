@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-import io
 import threading
-from dataclasses import dataclass
 from typing import Any, Callable
 
 import numpy as np
 import pytest
 import requests
 
+from tests.fakes import (
+    CTRL_R,
+    DummyResponse,
+    FakeKeyboardListener,
+    FakeRecorder,
+    FakeTimer,
+)
 from whisper_app import ptt
 from whisper_app.audio import encode_pcm_to_wav_bytes
 from whisper_app.client import DEFAULT_SERVER_URL
@@ -19,78 +24,6 @@ from whisper_app.ptt import (
     clean_transcript,
     create_transcription_handler,
 )
-
-
-@dataclass(frozen=True)
-class FakeKey:
-    name: str
-
-
-CTRL_R = FakeKey("ctrl_r")
-
-
-class DummyResponse:
-    def __init__(self, status_code: int = 200, json_data: Any = None, text: str = "") -> None:
-        self.status_code = status_code
-        self._json_data = json_data
-        self.text = text
-
-    def json(self) -> Any:
-        return self._json_data
-
-
-class FakeKeyboardListener:
-    def __init__(
-        self,
-        *,
-        on_press: Callable[[Any], None],
-        on_release: Callable[[Any], None],
-    ) -> None:
-        self.on_press = on_press
-        self.on_release = on_release
-        self.started = False
-        self.stopped = False
-
-    def start(self) -> None:
-        self.started = True
-
-    def stop(self) -> None:
-        self.stopped = True
-
-
-class FakeTimer:
-    def __init__(
-        self,
-        interval: float,
-        callback: Callable[..., None],
-        *,
-        args: tuple[Any, ...] = (),
-    ) -> None:
-        self.interval = interval
-        self.callback = callback
-        self.args = args
-        self.cancelled = False
-
-    def start(self) -> None:
-        pass
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-    def fire(self) -> None:
-        if not self.cancelled:
-            self.callback(*self.args)
-
-
-class FakeRecorder:
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> io.BytesIO:
-        return encode_pcm_to_wav_bytes(np.full((800, 1), 250, dtype=np.int16))
-
-    def close(self) -> None:
-        pass
 
 
 def _sync_runner(fn: Callable[[], None]) -> None:

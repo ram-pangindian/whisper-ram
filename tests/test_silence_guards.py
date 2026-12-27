@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from tests.fakes import DummyResponse
 from whisper_app.audio import encode_pcm_to_wav_bytes, is_silent_wav_bytes
 from whisper_app.output import create_dual_output_handler
 from whisper_app.ptt import (
@@ -20,16 +21,6 @@ from whisper_app.ptt import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-class _FakeResponse:
-    def __init__(self, text: str) -> None:
-        self.status_code = 200
-        self._text = text
-        self.text = ""
-
-    def json(self) -> dict[str, str]:
-        return {"text": self._text}
 
 
 def _non_silent_wav(amplitude: int = 120) -> io.BytesIO:
@@ -60,9 +51,9 @@ def test_silent_wav_is_discarded_before_http_post_and_skips_outputs() -> None:
     transcripts: list[str] = []
     logs: list[str] = []
 
-    def _fake_post(*args: Any, **kwargs: Any) -> _FakeResponse:
+    def _fake_post(*args: Any, **kwargs: Any) -> DummyResponse:
         http_calls.append((args, kwargs))
-        return _FakeResponse("should not be called")
+        return DummyResponse(json_data={"text": "should not be called"})
 
     handler = create_transcription_handler(
         glossary_path=None,
@@ -127,7 +118,7 @@ def test_empty_and_marker_transcripts_leave_clipboard_and_notes_untouched(tmp_pa
             glossary_path=None,
             on_transcript=dual_output,
             log_fn=logs.append,
-            http_post=lambda *a, _t=server_text, **kw: _FakeResponse(_t),
+            http_post=lambda *a, _t=server_text, **kw: DummyResponse(json_data={"text": _t}),
             task_runner=lambda fn: fn(),
         )
         handler(_non_silent_wav())

@@ -2,62 +2,15 @@
 
 from __future__ import annotations
 
-import io
 import json
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-import numpy as np
-
+from tests.fakes import DummyResponse, FakeKey, FakeKeyboardListener, FakeRecorder
 from whisper_app import config, ptt
-from whisper_app.audio import encode_pcm_to_wav_bytes
 from whisper_app.config import AppConfig, DEFAULT_CONFIG_PATH, load_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-@dataclass(frozen=True)
-class _FakeKey:
-    name: str
-
-
-class _FakeResponse:
-    def __init__(self, text: str = "config ok") -> None:
-        self.status_code = 200
-        self._text = text
-        self.text = ""
-
-    def json(self) -> dict[str, str]:
-        return {"text": self._text}
-
-
-class _FakeKeyboardListener:
-    def __init__(
-        self,
-        *,
-        on_press: Callable[[Any], None],
-        on_release: Callable[[Any], None],
-    ) -> None:
-        self.on_press = on_press
-        self.on_release = on_release
-
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> None:
-        pass
-
-
-class _FakeRecorder:
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> io.BytesIO:
-        return encode_pcm_to_wav_bytes(np.full((400, 1), 150, dtype=np.int16))
-
-    def close(self) -> None:
-        pass
 
 
 def test_starter_config_json_exists_and_loads_with_zero_warnings() -> None:
@@ -194,12 +147,12 @@ def test_ptt_main_loads_config_json_and_cli_flags_override(tmp_path: Path) -> No
     # 1. Values loaded from custom_config.json
     posted: list[tuple[str, dict[str, str]]] = []
     played: list[int] = []
-    listeners: list[_FakeKeyboardListener] = []
+    listeners: list[FakeKeyboardListener] = []
 
     def _wait_with_key(key_name: str) -> Callable[[Any], None]:
         def _wait(_ptt: Any) -> None:
             kb = listeners[-1]
-            k = _FakeKey(key_name)
+            k = FakeKey(key_name)
             kb.on_press(k)
             kb.on_release(k)
             kb.on_press(k)
@@ -209,12 +162,12 @@ def test_ptt_main_loads_config_json_and_cli_flags_override(tmp_path: Path) -> No
 
     code = ptt.main(
         ["--config", str(cfg_file)],
-        recorder=_FakeRecorder(),
-        listener_factory=lambda **kw: listeners.append(_FakeKeyboardListener(**kw)) or listeners[-1],
+        recorder=FakeRecorder(),
+        listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
         log_fn=lambda _: None,
         wait_fn=_wait_with_key("alt_r"),
         http_post=lambda url, *, files, data, timeout: (
-            posted.append((url, dict(data))) or _FakeResponse("from config")
+            posted.append((url, dict(data))) or DummyResponse(json_data={"text": "from config"})
         ),
         task_runner=lambda fn: fn(),
         clipboard_copy=lambda _: None,
@@ -239,12 +192,12 @@ def test_ptt_main_loads_config_json_and_cli_flags_override(tmp_path: Path) -> No
             str(cli_notes),
             "--no-glossary",
         ],
-        recorder=_FakeRecorder(),
-        listener_factory=lambda **kw: listeners.append(_FakeKeyboardListener(**kw)) or listeners[-1],
+        recorder=FakeRecorder(),
+        listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
         log_fn=lambda _: None,
         wait_fn=_wait_with_key("f8"),
         http_post=lambda url, *, files, data, timeout: (
-            posted.append((url, dict(data))) or _FakeResponse("from cli")
+            posted.append((url, dict(data))) or DummyResponse(json_data={"text": "from cli"})
         ),
         task_runner=lambda fn: fn(),
         clipboard_copy=lambda _: None,

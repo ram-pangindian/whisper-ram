@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
+from tests.fakes import DummyResponse, FakeKey, FakeKeyboardListener, FakeRecorder
 from whisper_app.audio import encode_pcm_to_wav_bytes
 from whisper_app.client import (
     DEFAULT_SERVER_URL,
@@ -26,36 +26,6 @@ from whisper_app.glossary import (
 from whisper_app.ptt import create_transcription_handler, main as ptt_main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-class _FakeResponse:
-    def __init__(self, status_code: int = 200, payload: dict[str, Any] | None = None) -> None:
-        self.status_code = status_code
-        self._payload = payload if payload is not None else {"text": "API and K8s ready"}
-        self.text = ""
-
-    def json(self) -> dict[str, Any]:
-        return self._payload
-
-
-class _FakeKey:
-    def __init__(self, name: str) -> None:
-        self.name = name
-
-
-class _FakeRecorder:
-    def __init__(self) -> None:
-        self._recording = False
-
-    def start(self) -> None:
-        self._recording = True
-
-    def stop(self) -> io.BytesIO:
-        self._recording = False
-        return encode_pcm_to_wav_bytes(np.full((400, 1), 120, dtype=np.int16))
-
-    def close(self) -> None:
-        self._recording = False
 
 
 def test_starter_glossary_exists_and_under_150_words() -> None:
@@ -151,10 +121,10 @@ def test_load_glossary_prompt_warns_when_over_150_words(tmp_path: Path) -> None:
 def test_client_transcribe_wav_bytes_sends_prompt_only_when_non_empty(tmp_path: Path) -> None:
     captured_data: list[dict[str, str]] = []
 
-    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> _FakeResponse:
+    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> DummyResponse:
         assert url == DEFAULT_SERVER_URL
         captured_data.append(dict(data))
-        return _FakeResponse()
+        return DummyResponse(json_data={"text": "API and K8s ready"})
 
     wav = generate_sample_wav_bytes(duration_seconds=0.1)
 
@@ -178,9 +148,9 @@ def test_ptt_transcription_handler_reads_glossary_fresh_on_every_request(tmp_pat
 
     captured_data: list[dict[str, str]] = []
 
-    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> _FakeResponse:
+    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> DummyResponse:
         captured_data.append(dict(data))
-        return _FakeResponse(payload={"text": "ok"})
+        return DummyResponse(json_data={"text": "ok"})
 
     logs: list[str] = []
     handler = create_transcription_handler(
@@ -209,9 +179,9 @@ def test_ptt_transcription_handler_reads_glossary_fresh_on_every_request(tmp_pat
 def test_ptt_transcription_handler_disables_glossary_when_none() -> None:
     captured_data: list[dict[str, str]] = []
 
-    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> _FakeResponse:
+    def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> DummyResponse:
         captured_data.append(dict(data))
-        return _FakeResponse(payload={"text": "ok"})
+        return DummyResponse(json_data={"text": "ok"})
 
     handler = create_transcription_handler(
         glossary_path=None,
@@ -231,24 +201,17 @@ def test_ptt_cli_glossary_and_no_glossary_flags(tmp_path: Path) -> None:
         captured_data: list[dict[str, str]] = []
         callbacks: dict[str, Any] = {}
 
-        class _FakeListener:
-            def start(self) -> None:
-                pass
-
-            def stop(self) -> None:
-                pass
-
-        def _listener_factory(*, on_press: Any, on_release: Any) -> _FakeListener:
+        def _listener_factory(*, on_press: Any, on_release: Any) -> FakeKeyboardListener:
             callbacks["on_press"] = on_press
             callbacks["on_release"] = on_release
-            return _FakeListener()
+            return FakeKeyboardListener(on_press=on_press, on_release=on_release)
 
-        def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> _FakeResponse:
+        def _fake_post(url: str, *, files: Any, data: dict[str, str], timeout: float) -> DummyResponse:
             captured_data.append(dict(data))
-            return _FakeResponse(payload={"text": "hello"})
+            return DummyResponse(json_data={"text": "hello"})
 
         def _wait_fn(_ptt: Any) -> None:
-            key = _FakeKey("ctrl_r")
+            key = FakeKey("ctrl_r")
             callbacks["on_press"](key)
             callbacks["on_release"](key)
             callbacks["on_press"](key)
@@ -256,7 +219,7 @@ def test_ptt_cli_glossary_and_no_glossary_flags(tmp_path: Path) -> None:
 
         exit_code = ptt_main(
             argv,
-            recorder=_FakeRecorder(),
+            recorder=FakeRecorder(),
             listener_factory=_listener_factory,
             log_fn=lambda _: None,
             wait_fn=_wait_fn,
