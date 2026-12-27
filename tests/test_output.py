@@ -233,6 +233,7 @@ def test_ptt_main_wires_dual_output_by_default_and_respects_disable_flags(
         task_runner=lambda fn: fn(),
         clipboard_copy=copied.append,
         now_fn=lambda: fixed_time,
+        play_fn=lambda *a, **kw: None,
     )
     assert code == 0
     assert copied == ["dual output works"]
@@ -253,6 +254,7 @@ def test_ptt_main_wires_dual_output_by_default_and_respects_disable_flags(
         task_runner=lambda fn: fn(),
         clipboard_copy=copied.append,
         now_fn=lambda: fixed_time,
+        play_fn=lambda *a, **kw: None,
     )
     assert code2 == 0
     assert copied == []

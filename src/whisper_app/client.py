@@ -86,6 +86,7 @@ def transcribe_wav_bytes(
     server_url: str = DEFAULT_SERVER_URL,
     timeout: float = 30.0,
     response_format: str = "json",
+    prompt: str | None = None,
     http_post: Callable[..., requests.Response] | None = None,
 ) -> str:
     """Send WAV audio bytes to local whisper-server /inference and return transcript text."""
@@ -103,11 +104,15 @@ def transcribe_wav_bytes(
 
     post_fn = http_post or requests.post
 
+    form_data: dict[str, str] = {"response_format": response_format}
+    if prompt is not None and prompt.strip():
+        form_data["prompt"] = prompt.strip()
+
     try:
         response = post_fn(
             validated_url,
             files={"file": ("audio.wav", raw_bytes, "audio/wav")},
-            data={"response_format": response_format},
+            data=form_data,
             timeout=timeout,
         )
     except requests.ConnectionError as exc:
@@ -151,6 +156,7 @@ def transcribe_wav_file(
     server_url: str = DEFAULT_SERVER_URL,
     timeout: float = 30.0,
     response_format: str = "json",
+    prompt: str | None = None,
     http_post: Callable[..., requests.Response] | None = None,
 ) -> str:
     """Load a WAV file from disk and transcribe it via local whisper-server."""
@@ -160,5 +166,6 @@ def transcribe_wav_file(
         server_url=server_url,
         timeout=timeout,
         response_format=response_format,
+        prompt=prompt,
         http_post=http_post,
     )

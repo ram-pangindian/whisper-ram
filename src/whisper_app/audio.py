@@ -95,6 +95,23 @@ def inspect_wav_bytes(wav_buffer: io.BytesIO) -> dict[str, float | int]:
     }
 
 
+def is_silent_wav_bytes(wav_buffer: io.BytesIO | bytes) -> bool:
+    """Return True if a WAV buffer has 0 audio frames or strictly all-zero PCM samples."""
+    if isinstance(wav_buffer, io.BytesIO):
+        buf = wav_buffer
+    elif isinstance(wav_buffer, (bytes, bytearray)):
+        buf = io.BytesIO(bytes(wav_buffer))
+    else:
+        return False
+
+    try:
+        stats = inspect_wav_bytes(buf)
+    except Exception:
+        return False
+
+    return int(stats["num_frames"]) == 0 or int(stats["peak"]) == 0
+
+
 class AudioRecorder:
     """Thread-safe, RAM-only microphone recorder producing 16 kHz mono 16-bit WAV buffers."""
 

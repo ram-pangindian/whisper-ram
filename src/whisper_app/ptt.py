@@ -19,14 +19,25 @@ from whisper_app.audio import (  # noqa: E402
     AudioCaptureError,
     AudioRecorder,
     inspect_wav_bytes,
+    is_silent_wav_bytes,
 )
 from whisper_app.client import (  # noqa: E402
     DEFAULT_SERVER_URL,
     TranscriptionError,
     transcribe_wav_bytes,
 )
+from whisper_app.config import (  # noqa: E402
+    DEFAULT_CONFIG_PATH,
+    load_config,
+)
+from whisper_app.feedback import AudioFeedback  # noqa: E402
+from whisper_app.glossary import (  # noqa: E402
+    DEFAULT_GLOSSARY_PATH,
+    load_glossary_prompt,
+)
 from whisper_app.output import (  # noqa: E402
     DEFAULT_NOTES_DIR,
+    OutputResult,
     create_dual_output_handler,
 )
 
@@ -34,11 +45,23 @@ DEFAULT_HOTKEY_NAME = "ctrl_r"
 DEFAULT_HOLD_TO_START_SECONDS = 1.5
 DEFAULT_TRANSCRIBE_TIMEOUT = 30.0
 
+SILENCE_MARKERS = frozenset(
+    {
+        "[BLANK_AUDIO]",
+        "[SILENCE]",
+        "(SILENCE)",
+        "[NO_SPEECH]",
+        "[INAUDIBLE]",
+        "(BLANK AUDIO)",
+        "(NO AUDIO)",
+    }
+)
+
 
 def clean_transcript(text: str) -> str:
-    """Strip extra whitespace/newlines and filter out whisper.cpp [BLANK_AUDIO] markers."""
+    """Strip extra whitespace/newlines and filter out Whisper silence/non-speech markers."""
     cleaned = " ".join(text.split())
-    if cleaned.upper() == "[BLANK_AUDIO]":
+    if not cleaned or cleaned.upper() in SILENCE_MARKERS:
         return ""
     return cleaned
 
@@ -53,7 +76,11 @@ def create_transcription_handler(
     *,
     server_url: str = DEFAULT_SERVER_URL,
     timeout: float = DEFAULT_TRANSCRIBE_TIMEOUT,
-    on_transcript: Callable[[str], None] | None = None,
+    glossary_path: Path | str | None = DEFAULT_GLOSSARY_PATH,
+    skip_silent_audio: bool = True,
+    on_transcript: Callable[[str], Any] | None = None,
+    on_success: Callable[[str], None] | None = None,
+    on_error: Callable[[str], None] | None = None,
     log_fn: Callable[[str], None] = print,
     http_post: Callable[..., Any] | None = None,
     task_runner: Callable[[Callable[[], None]], Any] | None = None,
@@ -64,23 +91,45 @@ def create_transcription_handler(
 
     runner = task_runner or _default_task_runner
 
+    def _safe_error(message: str) -> None:
+        if on_error is not None:
+            try:
+                on_error(message)
+            except Exception as cb_exc:
+                log_fn(f"[PTT] on_error callback error: {cb_exc}")
+
+    def _safe_success(text: str) -> None:
+        if on_success is not None:
+            try:
+                on_success(text)
+            except Exception as cb_exc:
+                log_fn(f"[PTT] on_success callback error: {cb_exc}")
+
     def _handle_recording(wav_buffer: io.BytesIO) -> None:
         raw_bytes = wav_buffer.getvalue()
+        if skip_silent_audio and is_silent_wav_bytes(raw_bytes):
+            log_fn("[PTT] Recording discarded (silent/muted audio).")
+            return
+
         log_fn("[PTT] Transcribing...")
 
         def _worker() -> None:
+            prompt = load_glossary_prompt(glossary_path, log_fn=log_fn)
             try:
                 raw_text = transcribe_wav_bytes(
                     raw_bytes,
                     server_url=server_url,
                     timeout=timeout,
+                    prompt=prompt,
                     http_post=http_post,
                 )
             except TranscriptionError as exc:
                 log_fn(f"[PTT] Transcription error: {exc}")
+                _safe_error(str(exc))
                 return
             except Exception as exc:
                 log_fn(f"[PTT] Unexpected transcription error: {exc}")
+                _safe_error(str(exc))
                 return
 
             cleaned = clean_transcript(raw_text)
@@ -91,9 +140,22 @@ def create_transcription_handler(
             log_fn(f"[PTT] Transcript: {cleaned}")
             if on_transcript is not None:
                 try:
-                    on_transcript(cleaned)
+                    result = on_transcript(cleaned)
                 except Exception as exc:
                     log_fn(f"[PTT] on_transcript callback error: {exc}")
+                    _safe_error(str(exc))
+                    return
+
+                if isinstance(result, OutputResult):
+                    if result.copied or result.note_path is not None:
+                        _safe_success(cleaned)
+                    elif result.clipboard_error or result.note_error:
+                        _safe_error(
+                            result.clipboard_error or result.note_error or "output failed"
+                        )
+                    return
+
+            _safe_success(cleaned)
 
         runner(_worker)
 
@@ -134,6 +196,7 @@ class PushToTalkListener:
         min_duration_seconds: float = 0.0,
         on_recording_start: Callable[[], None] | None = None,
         on_recording_complete: Callable[[io.BytesIO], None] | None = None,
+        on_error: Callable[[str], None] | None = None,
         log_fn: Callable[[str], None] = print,
         listener_factory: Callable[..., Any] | None = None,
         timer_factory: Callable[..., Any] | None = None,
@@ -149,6 +212,7 @@ class PushToTalkListener:
         self.min_duration_seconds = min_duration_seconds
         self._on_recording_start = on_recording_start
         self._on_recording_complete = on_recording_complete
+        self._on_error = on_error
         self._log_fn = log_fn
         self._listener_factory = listener_factory or _default_listener_factory
         self._timer_factory = timer_factory or _default_timer_factory
@@ -245,6 +309,13 @@ class PushToTalkListener:
 
         self._start_recording()
 
+    def _emit_error(self, message: str) -> None:
+        if self._on_error is not None:
+            try:
+                self._on_error(message)
+            except Exception as cb_exc:
+                self._log_fn(f"[PTT] on_error callback error: {cb_exc}")
+
     def _start_recording(self) -> None:
         try:
             self._recorder.start()
@@ -252,6 +323,7 @@ class PushToTalkListener:
             with self._lock:
                 self._is_recording = False
             self._log_fn(f"[PTT] Error starting recording: {exc}")
+            self._emit_error(str(exc))
             return
 
         self._log_fn(
@@ -269,6 +341,7 @@ class PushToTalkListener:
             wav_buffer = self._recorder.stop()
         except Exception as exc:
             self._log_fn(f"[PTT] Error stopping recording: {exc}")
+            self._emit_error(str(exc))
             return
 
         wav_buffer.seek(0)
@@ -349,29 +422,40 @@ class PushToTalkListener:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Push-to-talk hotkey listener (hold Right Ctrl to start, tap to stop)."
+        description="Push-to-talk hotkey listener (hold hotkey to start, tap to stop)."
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help=f"Path to external JSON config file (default: {DEFAULT_CONFIG_PATH}).",
+    )
+    parser.add_argument(
+        "--hotkey",
+        default=None,
+        help=f"Global push-to-talk hotkey name (overrides config.json; default: {DEFAULT_HOTKEY_NAME}).",
     )
     parser.add_argument(
         "--hold-seconds",
         type=float,
-        default=DEFAULT_HOLD_TO_START_SECONDS,
-        help=f"Seconds to hold Right Ctrl before recording starts (default: {DEFAULT_HOLD_TO_START_SECONDS}).",
+        default=None,
+        help=f"Seconds to hold hotkey before recording starts (overrides config.json; default: {DEFAULT_HOLD_TO_START_SECONDS}).",
     )
     parser.add_argument(
         "--device",
         default=None,
-        help="Optional sounddevice input device index or name.",
+        help="Optional sounddevice input device index or name (overrides config.json).",
     )
     parser.add_argument(
         "--url",
-        default=DEFAULT_SERVER_URL,
-        help=f"Local whisper-server inference URL (default: {DEFAULT_SERVER_URL}).",
+        default=None,
+        help=f"Local whisper-server inference URL (overrides config.json; default: {DEFAULT_SERVER_URL}).",
     )
     parser.add_argument(
         "--timeout",
         type=float,
-        default=DEFAULT_TRANSCRIBE_TIMEOUT,
-        help=f"HTTP request timeout in seconds (default: {DEFAULT_TRANSCRIBE_TIMEOUT}).",
+        default=None,
+        help=f"HTTP request timeout in seconds (overrides config.json; default: {DEFAULT_TRANSCRIBE_TIMEOUT}).",
     )
     parser.add_argument(
         "--no-transcribe",
@@ -381,8 +465,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--notes-dir",
         type=Path,
-        default=DEFAULT_NOTES_DIR,
-        help=f"Directory for daily Markdown notes (default: {DEFAULT_NOTES_DIR}).",
+        default=None,
+        help=f"Directory for daily Markdown notes (overrides config.json; default: {DEFAULT_NOTES_DIR}).",
     )
     parser.add_argument(
         "--no-clipboard",
@@ -393,6 +477,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-notes",
         action="store_true",
         help="Disable appending transcripts to daily Markdown notes.",
+    )
+    parser.add_argument(
+        "--glossary",
+        type=Path,
+        default=None,
+        help=f"Path to glossary text file read fresh on each request (overrides config.json; default: {DEFAULT_GLOSSARY_PATH}).",
+    )
+    parser.add_argument(
+        "--no-glossary",
+        action="store_true",
+        help="Disable glossary prompt biasing for transcription requests.",
+    )
+    parser.add_argument(
+        "--no-sound",
+        action="store_true",
+        help="Mute headless audio feedback cues.",
     )
     return parser
 
@@ -415,15 +515,37 @@ def main(
     on_transcript: Callable[[str], None] | None = None,
     clipboard_copy: Callable[[str], None] | None = None,
     now_fn: Callable[[], Any] | None = None,
+    play_fn: Callable[..., None] | None = None,
 ) -> int:
     args = _build_parser().parse_args(argv)
-    if args.timeout <= 0:
+    cfg = load_config(args.config, log_fn=log_fn)
+
+    hotkey = args.hotkey if args.hotkey is not None else cfg.hotkey
+    hold_seconds = (
+        args.hold_seconds if args.hold_seconds is not None else cfg.hold_to_start_seconds
+    )
+    timeout = args.timeout if args.timeout is not None else cfg.request_timeout_seconds
+    server_url = args.url if args.url is not None else cfg.server_url
+    notes_dir = args.notes_dir if args.notes_dir is not None else cfg.notes_dir
+
+    if timeout <= 0:
         log_fn("[PTT] Error: --timeout must be positive.")
         return 1
+    if hold_seconds < 0:
+        log_fn("[PTT] Error: --hold-seconds must be non-negative.")
+        return 1
 
-    device: int | str | None = args.device
+    device: int | str | None = args.device if args.device is not None else cfg.mic_device
     if isinstance(device, str) and device.isdigit():
         device = int(device)
+
+    sound_enabled = False if args.no_sound else cfg.sound_enabled
+    feedback = AudioFeedback(
+        enabled=sound_enabled,
+        volume=cfg.sound_volume,
+        play_fn=play_fn,
+        log_fn=log_fn,
+    )
 
     effective_on_transcript = on_transcript
     if (
@@ -432,7 +554,7 @@ def main(
         and not (args.no_clipboard and args.no_notes)
     ):
         effective_on_transcript = create_dual_output_handler(
-            notes_dir=args.notes_dir,
+            notes_dir=notes_dir,
             enable_clipboard=not args.no_clipboard,
             enable_notes=not args.no_notes,
             clipboard_copy=clipboard_copy,
@@ -442,10 +564,18 @@ def main(
 
     on_complete: Callable[[io.BytesIO], None] | None = None
     if not args.no_transcribe:
+        effective_glossary_path: Path | None = (
+            None
+            if args.no_glossary
+            else (args.glossary if args.glossary is not None else cfg.glossary_path)
+        )
         on_complete = create_transcription_handler(
-            server_url=args.url,
-            timeout=args.timeout,
+            server_url=server_url,
+            timeout=timeout,
+            glossary_path=effective_glossary_path,
             on_transcript=effective_on_transcript,
+            on_success=lambda _text: feedback.play_success(),
+            on_error=lambda _msg: feedback.play_error(),
             log_fn=log_fn,
             http_post=http_post,
             task_runner=task_runner,
@@ -454,17 +584,21 @@ def main(
     active_recorder = recorder if recorder is not None else AudioRecorder(device=device)
     ptt = PushToTalkListener(
         recorder=active_recorder,
-        hold_to_start_seconds=args.hold_seconds,
+        hotkey=hotkey,
+        hold_to_start_seconds=hold_seconds,
+        on_recording_start=feedback.play_start,
         on_recording_complete=on_complete,
+        on_error=lambda _msg: feedback.play_error(),
         log_fn=log_fn,
         listener_factory=listener_factory,
         timer_factory=timer_factory,
     )
 
-    mode_info = "mic-only mode" if args.no_transcribe else f"-> {args.url}"
+    hotkey_label = "Right Ctrl" if hotkey == "ctrl_r" else str(hotkey)
+    mode_info = "mic-only mode" if args.no_transcribe else f"-> {server_url}"
     log_fn(
-        f"[PTT] Listening for Right Ctrl (hold {args.hold_seconds:.1f}s to start, "
-        f"tap Right Ctrl again to stop; {mode_info}). Press Ctrl+C to exit."
+        f"[PTT] Listening for {hotkey_label} (hold {hold_seconds:.1f}s to start, "
+        f"tap {hotkey_label} again to stop; {mode_info}). Press Ctrl+C to exit."
     )
     ptt.start()
     try:

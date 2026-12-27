@@ -8,6 +8,7 @@ from .audio import (
     AudioRecorder,
     encode_pcm_to_wav_bytes,
     inspect_wav_bytes,
+    is_silent_wav_bytes,
     record_seconds,
 )
 from .client import (
@@ -22,6 +23,33 @@ from .client import (
     transcribe_wav_file,
     validate_loopback_url,
 )
+from .config import (
+    DEFAULT_CONFIG_PATH,
+    AppConfig,
+    load_config,
+)
+from .feedback import (
+    CUE_SPECS,
+    DEFAULT_VOLUME,
+    AudioFeedback,
+    synthesize_cue,
+    synthesize_tone,
+)
+from .glossary import (
+    DEFAULT_GLOSSARY_PATH,
+    MAX_RECOMMENDED_WORDS,
+    count_glossary_words,
+    load_glossary_prompt,
+    parse_glossary_text,
+)
+from .launcher import (
+    build_server_command,
+    find_server_executable,
+    is_server_ready,
+    launch,
+    terminate_process,
+    wait_for_server_ready,
+)
 from .output import (
     DEFAULT_NOTES_DIR,
     OutputResult,
@@ -35,15 +63,21 @@ from .ptt import (
     DEFAULT_HOLD_TO_START_SECONDS,
     DEFAULT_HOTKEY_NAME,
     DEFAULT_TRANSCRIBE_TIMEOUT,
+    SILENCE_MARKERS,
     PushToTalkListener,
     clean_transcript,
     create_transcription_handler,
 )
 
 __all__ = [
+    "AppConfig",
     "AudioCaptureError",
+    "AudioFeedback",
     "AudioRecorder",
+    "CUE_SPECS",
     "DEFAULT_CHANNELS",
+    "DEFAULT_CONFIG_PATH",
+    "DEFAULT_GLOSSARY_PATH",
     "DEFAULT_HOLD_TO_START_SECONDS",
     "DEFAULT_HOTKEY_NAME",
     "DEFAULT_MAX_DURATION_SECONDS",
@@ -53,23 +87,39 @@ __all__ = [
     "DEFAULT_SERVER_PORT",
     "DEFAULT_SERVER_URL",
     "DEFAULT_TRANSCRIBE_TIMEOUT",
+    "DEFAULT_VOLUME",
+    "MAX_RECOMMENDED_WORDS",
     "OutputResult",
     "PushToTalkListener",
     "SAMPLE_RATE_HZ",
+    "SILENCE_MARKERS",
     "TranscriptionError",
     "append_daily_note",
+    "build_server_command",
     "clean_transcript",
     "copy_to_clipboard",
+    "count_glossary_words",
     "create_dual_output_handler",
     "create_transcription_handler",
     "deliver_transcript",
     "encode_pcm_to_wav_bytes",
+    "find_server_executable",
     "generate_sample_wav_bytes",
     "get_daily_note_path",
     "inspect_wav_bytes",
+    "is_server_ready",
+    "is_silent_wav_bytes",
+    "launch",
+    "load_config",
+    "load_glossary_prompt",
     "load_wav_bytes",
+    "parse_glossary_text",
     "record_seconds",
+    "synthesize_cue",
+    "synthesize_tone",
+    "terminate_process",
     "transcribe_wav_bytes",
     "transcribe_wav_file",
     "validate_loopback_url",
+    "wait_for_server_ready",
 ]

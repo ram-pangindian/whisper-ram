@@ -1,0 +1,17 @@
+# Whisper Tech Glossary (edit anytime - changes apply on the next transcription)
+# Lines starting with '#' and blank lines are ignored. Keep under 150 words.
+
+# Protocols, Web & Security
+API, REST, GraphQL, gRPC, WebSocket, JSON, YAML, TOML, HTTP, HTTPS, TLS, SSL, OAuth, OIDC, JWT, SSO, CORS, DNS, TCP, UDP, SSH, localhost, 127.0.0.1
+
+# Cloud, DevOps & Version Control
+Git, GitHub, GitLab, CI/CD, Docker, Dockerfile, Kubernetes, K8s, Helm, Terraform, Ansible, Nginx, Linux, WSL, PowerShell, Bash, CLI, SDK, AWS, EC2, S3, IAM, GCP, Azure, VPC
+
+# Languages, Frameworks & Testing
+Python, venv, pip, pytest, FastAPI, Pydantic, asyncio, TypeScript, JavaScript, Node.js, React, Next.js, Rust, Go, C++, SQL, regex, Markdown, pathlib, pynput, pyperclip, sounddevice
+
+# Databases & Data
+PostgreSQL, Postgres, MySQL, SQLite, Redis, Kafka, Elasticsearch, MongoDB, ETL, Parquet
+
+# AI & Local Speech
+Whisper, whisper.cpp, whisper-server, GGML, GGUF, LLM, RAG, CUDA, ONNX, PyTorch, NumPy, Hugging Face

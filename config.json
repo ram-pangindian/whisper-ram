@@ -1,0 +1,12 @@
+{
+  "hotkey": "ctrl_r",
+  "mic_device": null,
+  "notes_dir": "notes",
+  "server_host": "127.0.0.1",
+  "server_port": 8765,
+  "hold_to_start_seconds": 1.5,
+  "glossary_path": "glossary.txt",
+  "request_timeout_seconds": 30.0,
+  "sound_enabled": true,
+  "sound_volume": 0.3
+}

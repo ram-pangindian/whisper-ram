@@ -6,8 +6,9 @@ venv/
 bin/whisper/
 models/
 
-# Personal dictated daily Markdown notes
+# Personal dictated daily Markdown notes & runtime logs
 notes/
+logs/
 
 # Python caches & artifacts
 __pycache__/

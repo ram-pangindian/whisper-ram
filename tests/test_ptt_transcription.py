@@ -172,7 +172,7 @@ def test_blank_audio_logs_empty_and_skips_on_transcript() -> None:
         http_post=fake_post,
         task_runner=_sync_runner,
     )
-    handler(encode_pcm_to_wav_bytes(np.zeros((400, 1), dtype=np.int16)))
+    handler(encode_pcm_to_wav_bytes(np.full((400, 1), 150, dtype=np.int16)))
 
     assert "[PTT] Transcript: <empty>" in logs
     assert transcripts == []
@@ -198,7 +198,7 @@ def test_timeout_and_connection_error_logged_cleanly_and_listener_recovers() -> 
         http_post=flaky_post,
         task_runner=_sync_runner,
     )
-    wav = encode_pcm_to_wav_bytes(np.zeros((400, 1), dtype=np.int16))
+    wav = encode_pcm_to_wav_bytes(np.full((400, 1), 150, dtype=np.int16))
 
     handler(wav)
     handler(wav)
@@ -232,7 +232,7 @@ def test_default_task_runner_dispatches_non_blocking_background_thread() -> None
     )
 
     # Must return immediately before slow_post finishes
-    handler(encode_pcm_to_wav_bytes(np.zeros((400, 1), dtype=np.int16)))
+    handler(encode_pcm_to_wav_bytes(np.full((400, 1), 150, dtype=np.int16)))
     assert started.wait(timeout=2.0)
     assert not done.is_set()
 
@@ -273,6 +273,7 @@ def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe(
         http_post=fake_post,
         task_runner=_sync_runner,
         clipboard_copy=copied.append,
+        play_fn=lambda *a, **kw: None,
     )
     assert code == 0
     assert posted_urls == ["http://127.0.0.1:8765/inference"]
@@ -290,6 +291,7 @@ def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe(
         wait_fn=simulate_one_dictation,
         http_post=fake_post,
         task_runner=_sync_runner,
+        play_fn=lambda *a, **kw: None,
     )
     assert code_no_tx == 0
     assert posted_urls == []

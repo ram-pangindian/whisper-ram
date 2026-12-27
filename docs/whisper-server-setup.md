@@ -38,28 +38,41 @@ Get-ChildItem -Path "bin\whisper" -Recurse -Filter "whisper-server.exe" | Select
 
 ---
 
-## 3. Download the `ggml-small.en-q5_1.bin` model (~190 MB)
+## 3. Download the `ggml-small.en-q5_1.bin` model (~190 MB) & Silero VAD model (~885 KB)
 
 ```powershell
 Invoke-WebRequest `
   -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin" `
   -OutFile "models\ggml-small.en-q5_1.bin"
+
+Invoke-WebRequest `
+  -Uri "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin" `
+  -OutFile "models\ggml-silero-v5.1.2.bin"
 ```
 
 ---
 
-## 4. Run `whisper-server` bound strictly to `127.0.0.1:8765`
+## 4. Run `whisper-server` bound strictly to `127.0.0.1:8765` with VAD
 
-Always pass `--host 127.0.0.1 --port 8765` so the server listens **only** on loopback (never `0.0.0.0`):
+Always pass `--host 127.0.0.1 --port 8765` so the server listens **only** on loopback (never `0.0.0.0`), and enable `--vad` + `--suppress-nst` to prevent silence hallucinations:
 
 ```powershell
-.\bin\whisper\whisper-server.exe `
+.\bin\whisper\Release\whisper-server.exe `
   -m .\models\ggml-small.en-q5_1.bin `
   --host 127.0.0.1 `
-  --port 8765
+  --port 8765 `
+  --vad `
+  -vm .\models\ggml-silero-v5.1.2.bin `
+  --suppress-nst
 ```
 
-*(If `whisper-server.exe` extracted into `bin\whisper\Release\`, run `.\bin\whisper\Release\whisper-server.exe` instead.)*
+Or use the included PowerShell launcher script (which automatically locates `whisper-server.exe` and enables `--vad` when `models\ggml-silero-v5.1.2.bin` is present):
+
+```powershell
+.\scripts\start_whisper_server.ps1
+```
+
+*(If `whisper-server.exe` extracted into `bin\whisper\` instead of `bin\whisper\Release\`, adjust the binary path accordingly or use `.\scripts\start_whisper_server.ps1`.)*
 
 Leave this terminal running while testing in a second PowerShell window.
 
