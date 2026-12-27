@@ -25,6 +25,10 @@ from whisper_app.client import (  # noqa: E402
     TranscriptionError,
     transcribe_wav_bytes,
 )
+from whisper_app.output import (  # noqa: E402
+    DEFAULT_NOTES_DIR,
+    create_dual_output_handler,
+)
 
 DEFAULT_HOTKEY_NAME = "ctrl_r"
 DEFAULT_HOLD_TO_START_SECONDS = 1.5
@@ -374,6 +378,22 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable HTTP transcription and only log recording start/stop/buffer size.",
     )
+    parser.add_argument(
+        "--notes-dir",
+        type=Path,
+        default=DEFAULT_NOTES_DIR,
+        help=f"Directory for daily Markdown notes (default: {DEFAULT_NOTES_DIR}).",
+    )
+    parser.add_argument(
+        "--no-clipboard",
+        action="store_true",
+        help="Disable copying transcripts to the system clipboard.",
+    )
+    parser.add_argument(
+        "--no-notes",
+        action="store_true",
+        help="Disable appending transcripts to daily Markdown notes.",
+    )
     return parser
 
 
@@ -393,6 +413,8 @@ def main(
     http_post: Callable[..., Any] | None = None,
     task_runner: Callable[[Callable[[], None]], Any] | None = None,
     on_transcript: Callable[[str], None] | None = None,
+    clipboard_copy: Callable[[str], None] | None = None,
+    now_fn: Callable[[], Any] | None = None,
 ) -> int:
     args = _build_parser().parse_args(argv)
     if args.timeout <= 0:
@@ -403,12 +425,27 @@ def main(
     if isinstance(device, str) and device.isdigit():
         device = int(device)
 
+    effective_on_transcript = on_transcript
+    if (
+        not args.no_transcribe
+        and effective_on_transcript is None
+        and not (args.no_clipboard and args.no_notes)
+    ):
+        effective_on_transcript = create_dual_output_handler(
+            notes_dir=args.notes_dir,
+            enable_clipboard=not args.no_clipboard,
+            enable_notes=not args.no_notes,
+            clipboard_copy=clipboard_copy,
+            now_fn=now_fn,
+            log_fn=log_fn,
+        )
+
     on_complete: Callable[[io.BytesIO], None] | None = None
     if not args.no_transcribe:
         on_complete = create_transcription_handler(
             server_url=args.url,
             timeout=args.timeout,
-            on_transcript=on_transcript,
+            on_transcript=effective_on_transcript,
             log_fn=log_fn,
             http_post=http_post,
             task_runner=task_runner,

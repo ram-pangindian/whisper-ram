@@ -241,8 +241,11 @@ def test_default_task_runner_dispatches_non_blocking_background_thread() -> None
     assert "[PTT] Transcript: async ok" in logs
 
 
-def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe() -> None:
+def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe(
+    tmp_path: Any,
+) -> None:
     posted_urls: list[str] = []
+    copied: list[str] = []
     logs: list[str] = []
     listeners: list[FakeKeyboardListener] = []
     timers: list[FakeTimer] = []
@@ -261,7 +264,7 @@ def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe() 
 
     # Default mode: transcribes
     code = ptt.main(
-        ["--timeout", "10"],
+        ["--timeout", "10", "--notes-dir", str(tmp_path)],
         recorder=FakeRecorder(),
         listener_factory=lambda **kw: listeners.append(FakeKeyboardListener(**kw)) or listeners[-1],
         timer_factory=lambda i, cb, *, args=(): timers.append(FakeTimer(i, cb, args=args)) or timers[-1],
@@ -269,6 +272,7 @@ def test_cli_main_enables_transcription_by_default_and_respects_no_transcribe() 
         wait_fn=simulate_one_dictation,
         http_post=fake_post,
         task_runner=_sync_runner,
+        clipboard_copy=copied.append,
     )
     assert code == 0
     assert posted_urls == ["http://127.0.0.1:8765/inference"]
